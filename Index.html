@@ -1,1 +1,751 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Shred Stack</title>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
+:root{
+  --bg:#080d0d;--surface:#0f1a1a;--surface2:#0a1414;
+  --cyan:#00e5ff;--cyan-dim:#00b8cc;--cyan-glow:rgba(0,229,255,0.15);--cyan-glow-strong:rgba(0,229,255,0.28);
+  --text:#ffffff;--muted:#4a6666;--dim:#7a9999;
+  --border:#162424;--border-active:#00e5ff;
+  --green:#00ff88;--orange:#ff8c00;--red:#ff3344;--yellow:#ffe000;
+}
+html,body{height:100%;overflow:hidden;}
+body{background:var(--bg);color:var(--text);font-family:'JetBrains Mono',monospace;display:flex;flex-direction:column;}
+body::before{content:'';position:fixed;inset:0;background-image:linear-gradient(rgba(0,229,255,0.025) 1px,transparent 1px),linear-gradient(90deg,rgba(0,229,255,0.025) 1px,transparent 1px);background-size:28px 28px;pointer-events:none;z-index:0;}
+
+/* LAYOUT */
+.app{position:relative;z-index:1;display:flex;flex-direction:column;height:100vh;max-width:480px;margin:0 auto;width:100%;}
+.header{flex-shrink:0;text-align:center;padding:18px 16px 10px;}
+.nav{flex-shrink:0;display:grid;grid-template-columns:repeat(4,1fr);gap:5px;padding:0 12px 10px;}
+.scroll-body{flex:1;overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;padding-bottom:32px;}
+.scroll-body::-webkit-scrollbar{display:none;}
+
+/* HEADER */
+.eyebrow{font-size:9px;font-weight:700;letter-spacing:.25em;color:var(--cyan);text-transform:uppercase;margin-bottom:4px;opacity:.8;}
+.hero{font-family:'Archivo Black',sans-serif;font-size:clamp(32px,9vw,46px);line-height:.9;text-transform:uppercase;letter-spacing:-.01em;}
+.hero .accent{color:var(--cyan);text-shadow:0 0 24px var(--cyan-glow-strong);}
+.tagline-row{display:flex;justify-content:center;gap:12px;margin-top:7px;}
+.tl{font-size:8px;letter-spacing:.18em;color:#6a8f8f;text-transform:uppercase;font-weight:600;}
+.tl-sep{font-size:8px;color:var(--cyan);opacity:.5;}
+
+/* NAV TABS */
+.tab{background:var(--surface);border:1px solid var(--border);border-radius:7px;padding:8px 4px;font-size:8px;font-weight:700;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;cursor:pointer;text-align:center;transition:all .18s;font-family:'JetBrains Mono',monospace;}
+.tab.on{background:transparent;border-color:var(--cyan);color:var(--cyan);}
+
+/* PANES */
+.pane{display:none;}.pane.on{display:block;}
+
+/* STAT STRIP */
+.stat-strip{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px;padding:0 12px 10px;}
+.sc{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:12px 8px;text-align:center;}
+.sv{font-family:'Archivo Black',sans-serif;font-size:26px;color:var(--cyan);line-height:1;}
+.sl{font-size:7px;letter-spacing:.15em;color:var(--muted);text-transform:uppercase;margin-top:3px;}
+.sd{font-family:'Archivo Black',sans-serif;font-size:16px;color:var(--text);line-height:1.1;}
+
+/* STEPS CARD */
+.steps-card{margin:0 12px 10px;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:14px 16px;}
+.sh-row{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;}
+.sh-lbl{font-size:8px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;}
+.sh-goal{font-size:9px;color:var(--dim);}
+.sh-goal b{color:var(--cyan);}
+.steps-num{font-family:'Archivo Black',sans-serif;font-size:38px;color:var(--cyan);text-shadow:0 0 22px var(--cyan-glow-strong);line-height:1;margin-bottom:10px;}
+.bar-track{height:10px;background:var(--border);border-radius:5px;overflow:hidden;margin-bottom:5px;position:relative;}
+.bar-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,var(--cyan-dim),var(--cyan));box-shadow:0 0 10px var(--cyan-glow-strong);transition:width .8s ease;position:relative;}
+.bar-fill::after{content:'';position:absolute;right:0;top:0;bottom:0;width:3px;background:#fff;border-radius:2px;opacity:.5;}
+.mile-row{display:flex;justify-content:space-between;font-size:7px;color:var(--muted);margin-bottom:6px;}
+.mile-row span{transition:color .3s;}
+.mile-row span.hit{color:var(--cyan);}
+.steps-meta{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);}
+.steps-meta .pct{color:var(--dim);}
+.steps-meta .remain{color:var(--dim);}
+.steps-meta .remain.done{color:var(--green);font-weight:700;}
+.sync-row{display:flex;gap:6px;margin-top:10px;}
+.sync-input{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:8px 10px;font-family:'JetBrains Mono',monospace;font-size:14px;color:var(--text);outline:none;-webkit-appearance:none;}
+.sync-input:focus{border-color:var(--cyan);}
+.sync-btn{background:var(--cyan);border:none;border-radius:6px;padding:8px 16px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;color:#000;cursor:pointer;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap;}
+
+/* WATER CARD */
+.water-card{margin:0 12px 10px;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:14px 16px;}
+.wc-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;}
+.wc-lbl{font-size:8px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;}
+.wc-count{font-size:11px;color:var(--cyan);font-weight:700;}
+.bottle-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:10px;}
+.bottle{font-size:22px;cursor:pointer;text-align:center;transition:transform .15s;user-select:none;-webkit-tap-highlight-color:transparent;filter:grayscale(1) opacity(.3);}
+.bottle.full{filter:none;}
+.bottle:active{transform:scale(.85);}
+.wc-bar-track{height:6px;background:var(--border);border-radius:3px;overflow:hidden;margin-bottom:6px;}
+.wc-bar-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#0080cc,var(--cyan));box-shadow:0 0 6px var(--cyan-glow);transition:width .5s ease;}
+.wc-meta{display:flex;justify-content:space-between;font-size:9px;color:var(--muted);}
+.wc-oz{color:var(--dim);}
+.wc-target{color:var(--dim);}
+
+/* FAST CARD */
+.fast-card{margin:0 12px 10px;background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:14px 16px;}
+.fc-lbl{font-size:8px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;margin-bottom:10px;}
+.fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;}
+.fc-stat{background:var(--surface2);border:1px solid var(--border);border-radius:7px;padding:9px 11px;}
+.fc-sl{font-size:7px;letter-spacing:.15em;color:var(--muted);text-transform:uppercase;margin-bottom:3px;}
+.fc-sv{font-family:'Archivo Black',sans-serif;font-size:19px;color:var(--cyan);line-height:1;}
+.fc-sv.done{color:var(--green);}
+.fc-sv.warn{color:var(--orange);}
+.fc-bar-wrap .bar-row{display:flex;justify-content:space-between;font-size:8px;color:var(--muted);margin-bottom:4px;}
+
+/* SECTION */
+.sec{font-size:8px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;padding:4px 12px 7px;}
+
+/* CHECKLIST */
+.cl{padding:0 12px;display:flex;flex-direction:column;gap:5px;margin-bottom:5px;}
+.ci{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:12px 13px;display:flex;align-items:center;gap:11px;cursor:pointer;transition:all .18s;user-select:none;-webkit-tap-highlight-color:transparent;}
+.ci.on{border-color:var(--cyan);background:rgba(0,229,255,0.04);}
+.ci.on .ci-title{color:var(--cyan);}
+.cbox{width:26px;height:26px;border:2px solid var(--border);border-radius:7px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .18s;background:var(--surface2);}
+.ci.on .cbox{background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 10px var(--cyan-glow-strong);}
+.cmark{display:none;width:13px;height:13px;}
+.ci.on .cmark{display:block;}
+.ci-body{flex:1;min-width:0;}
+.ci-title{font-size:12px;font-weight:600;color:var(--text);line-height:1.25;}
+.ci-sub{font-size:9px;color:var(--muted);margin-top:1px;line-height:1.3;}
+
+/* MEAL CARDS */
+.mcl{padding:0 12px;display:flex;flex-direction:column;gap:5px;margin-bottom:5px;}
+.mc{background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:12px 13px;display:flex;align-items:center;gap:11px;cursor:pointer;transition:all .18s;user-select:none;-webkit-tap-highlight-color:transparent;}
+.mc.on{border-color:var(--cyan);background:rgba(0,229,255,0.04);}
+.mc.on .mc-title{color:var(--cyan);}
+.mc-icon{font-size:20px;min-width:26px;text-align:center;}
+.mc-body{flex:1;}
+.mc-title{font-size:12px;font-weight:600;color:var(--text);margin-bottom:1px;}
+.mc-time{font-size:9px;color:var(--muted);}
+.mc-ck{width:22px;height:22px;border:2px solid var(--border);border-radius:6px;display:flex;align-items:center;justify-content:center;flex-shrink:0;transition:all .18s;background:var(--surface2);}
+.mc.on .mc-ck{background:var(--cyan);border-color:var(--cyan);box-shadow:0 0 8px var(--cyan-glow-strong);}
+.mc-ck svg{display:none;}
+.mc.on .mc-ck svg{display:block;}
+
+/* PROGRESS BAR STRIP */
+.prog-strip{padding:2px 12px 0;}
+.ps-row{display:flex;justify-content:space-between;font-size:8px;letter-spacing:.08em;color:var(--muted);text-transform:uppercase;margin-bottom:5px;}
+.ps-row .cnt{color:var(--cyan);font-weight:700;}
+.ps-track{height:3px;background:var(--border);border-radius:2px;overflow:hidden;margin-bottom:14px;}
+.ps-fill{height:100%;background:var(--cyan);border-radius:2px;transition:width .4s ease;box-shadow:0 0 5px var(--cyan-glow);}
+
+/* WEIGHT PANE */
+.w-pane{padding:0 12px;}
+.w-input-row{display:flex;gap:7px;margin-bottom:14px;}
+.w-input{flex:1;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:11px 13px;font-family:'JetBrains Mono',monospace;font-size:22px;font-weight:700;color:var(--text);text-align:center;outline:none;-webkit-appearance:none;}
+.w-input:focus{border-color:var(--cyan);}
+.log-btn{background:var(--cyan);border:none;border-radius:8px;padding:11px 16px;font-family:'JetBrains Mono',monospace;font-size:9px;font-weight:700;letter-spacing:.1em;color:#000;cursor:pointer;text-transform:uppercase;}
+
+/* CHART */
+.chart-wrap{background:var(--surface);border:1px solid var(--border);border-radius:11px;padding:14px 16px;margin-bottom:10px;}
+.chart-title{font-size:8px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;margin-bottom:12px;}
+canvas{width:100%!important;display:block;}
+.w-stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:10px;}
+.ws{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:10px;text-align:center;}
+.ws-v{font-family:'Archivo Black',sans-serif;font-size:18px;color:var(--cyan);line-height:1;}
+.ws-l{font-size:7px;letter-spacing:.12em;color:var(--muted);text-transform:uppercase;margin-top:3px;}
+.ws-v.down{color:var(--green);}
+.ws-v.up{color:var(--red);}
+
+.w-history{display:flex;flex-direction:column;gap:5px;}
+.we{display:flex;justify-content:space-between;align-items:center;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 13px;}
+.we-date{font-size:9px;color:var(--muted);}
+.we-val{font-size:17px;font-weight:700;color:var(--text);}
+.we-d{font-size:10px;}
+.we-d.dn{color:var(--green);}
+.we-d.up{color:var(--red);}
+.we-d.eq{color:var(--muted);}
+
+/* NOTES PANE */
+.n-pane{padding:0 12px;}
+textarea.ni{width:100%;background:var(--surface);border:1px solid var(--border);border-radius:9px;padding:13px;font-family:'JetBrains Mono',monospace;font-size:11px;color:var(--text);resize:none;height:160px;outline:none;line-height:1.6;}
+textarea.ni:focus{border-color:var(--cyan);}
+textarea.ni::placeholder{color:var(--muted);}
+.save-btn{width:100%;margin-top:7px;background:transparent;border:1px solid var(--cyan);border-radius:8px;padding:11px;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:700;letter-spacing:.15em;color:var(--cyan);cursor:pointer;text-transform:uppercase;}
+.saved-notes{margin-top:10px;display:flex;flex-direction:column;gap:5px;}
+.ne{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:9px 13px;}
+.ne-date{font-size:7px;color:var(--muted);margin-bottom:3px;letter-spacing:.1em;}
+.ne-text{font-size:10px;color:var(--dim);line-height:1.5;}
+
+/* EMPTY */
+.empty{text-align:center;padding:24px 20px;font-size:10px;color:var(--muted);}
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- HEADER -->
+  <div class="header">
+    <div class="eyebrow">NON-NEGOTIABLE</div>
+    <div class="hero"><span class="accent">SHRED</span> STACK</div>
+    <div class="tagline-row">
+      <span class="tl">LEAN IS LAW</span>
+      <span class="tl-sep">·</span>
+      <span class="tl">HEALTH IS WEALTH</span>
+      <span class="tl-sep">·</span>
+      <span class="tl">LIGHT IS RIGHT</span>
+    </div>
+  </div>
+
+  <!-- NAV -->
+  <div class="nav">
+    <button class="tab on" onclick="go('stack',this)">STACK</button>
+    <button class="tab" onclick="go('weight',this)">WEIGHT</button>
+    <button class="tab" onclick="go('steps',this)">STEPS</button>
+    <button class="tab" onclick="go('notes',this)">NOTES</button>
+  </div>
+
+  <!-- SCROLL BODY -->
+  <div class="scroll-body">
+
+    <!-- STAT STRIP -->
+    <div class="stat-strip">
+      <div class="sc"><div class="sv" id="dayStreak">0</div><div class="sl">DAY STREAK</div></div>
+      <div class="sc"><div class="sv" id="bestStreak">0</div><div class="sl">BEST STREAK</div></div>
+      <div class="sc"><div class="sd" id="todayDate">—</div><div class="sl">TODAY</div></div>
+    </div>
+
+    <!-- STEPS CARD (always shown) -->
+    <div class="steps-card" id="stepsCard">
+      <div class="sh-row">
+        <div class="sh-lbl">TODAY'S STEPS</div>
+        <div class="sh-goal">GOAL: <b>25,000</b></div>
+      </div>
+      <div class="steps-num" id="stepsNum">0</div>
+      <div class="bar-track"><div class="bar-fill" id="stepsFill" style="width:0%"></div></div>
+      <div class="mile-row">
+        <span id="m5">5K</span><span id="m10">10K</span><span id="m15">15K</span><span id="m20">20K</span><span id="m25">25K ✓</span>
+      </div>
+      <div class="steps-meta">
+        <span class="pct" id="stepsPct">0% of goal</span>
+        <span class="remain" id="stepsRemain">25,000 to go</span>
+      </div>
+      <div class="sync-row">
+        <input class="sync-input" type="number" id="stepsIn" placeholder="Or enter manually">
+        <button class="sync-btn" onclick="logSteps()">SYNC</button>
+      </div>
+    </div>
+
+    <!-- WATER CARD (always shown) -->
+    <div class="water-card" id="waterCard">
+      <div class="wc-header">
+        <div class="wc-lbl">WATER — 1 GALLON / DAY</div>
+        <div class="wc-count" id="wcCount">0 / 8 bottles</div>
+      </div>
+      <div class="bottle-grid" id="bottleGrid"></div>
+      <div class="wc-bar-track"><div class="wc-bar-fill" id="wcFill" style="width:0%"></div></div>
+      <div class="wc-meta">
+        <span class="wc-oz" id="wcOz">0 oz</span>
+        <span class="wc-target">GOAL: 128 oz (1 gal) — 16.9oz bottles</span>
+      </div>
+    </div>
+
+    <!-- FASTING CARD (always shown) -->
+    <div class="fast-card" id="fastCard">
+      <div class="fc-lbl">FASTING WINDOW — 16:8 // BREAK AT 2PM</div>
+      <div class="fc-grid">
+        <div class="fc-stat"><div class="fc-sl">TIME FASTED</div><div class="fc-sv" id="fcElapsed">—</div></div>
+        <div class="fc-stat"><div class="fc-sl">BREAK AT</div><div class="fc-sv">2:00 PM</div></div>
+      </div>
+      <div class="fc-bar-wrap">
+        <div class="bar-row">
+          <span id="fcStatus">Calculating...</span>
+          <span id="fcPct">0%</span>
+        </div>
+        <div class="bar-track" style="height:6px;"><div class="bar-fill" id="fcFill" style="width:0%"></div></div>
+      </div>
+    </div>
+
+    <!-- ======= STACK PANE ======= -->
+    <div class="pane on" id="pane-stack">
+      <div class="prog-strip">
+        <div class="ps-row">
+          <span>STACK PROGRESS</span>
+          <span><span class="cnt" id="doneCount">0</span> / <span id="totalCount">14</span> LOCKED</span>
+        </div>
+        <div class="ps-track"><div class="ps-fill" id="psFill" style="width:0%"></div></div>
+      </div>
+
+      <div class="sec">MORNING ANCHOR</div>
+      <div class="cl">
+        <div class="ci" onclick="tog(this)" data-id="weigh">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">Wake + weigh yourself</div><div class="ci-sub">First thing. Log the number. Track the trend.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="water8">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">8oz water</div><div class="ci-sub">Rehydrate before anything else.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="coffee">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">8oz black coffee — pre-workout</div><div class="ci-sub">Fasted fuel. No cream, no sugar.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="10kbefore10">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">10K steps before 10AM</div><div class="ci-sub">Front-load the count. Day's half-won by mid-morning.</div></div>
+        </div>
+      </div>
+
+      <div class="sec">TRAIN</div>
+      <div class="cl">
+        <div class="ci" onclick="tog(this)" data-id="workout">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">Workout</div><div class="ci-sub">Heavy compound. Get it done.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="pullups">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">Pull-ups</div><div class="ci-sub">Max sets. Build the back.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="dips">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">Dips</div><div class="ci-sub">Chest and tris. Bodyweight power.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="pushups">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">Push-ups</div><div class="ci-sub">Finisher. Volume wins.</div></div>
+        </div>
+      </div>
+
+      <div class="sec">NUTRITION — BREAK FAST AT 2PM</div>
+      <div class="mcl">
+        <div class="mc" onclick="togMeal(this)" data-id="sh1">
+          <div class="mc-icon">🥤</div>
+          <div class="mc-body"><div class="mc-title">Protein Shake</div><div class="mc-time">2:00 PM — Break fast</div></div>
+          <div class="mc-ck"><svg width="11" height="11" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+        </div>
+        <div class="mc" onclick="togMeal(this)" data-id="m1">
+          <div class="mc-icon">🍗</div>
+          <div class="mc-body"><div class="mc-title">Meal 1</div><div class="mc-time">4:00 PM — High protein, clean carbs</div></div>
+          <div class="mc-ck"><svg width="11" height="11" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+        </div>
+        <div class="mc" onclick="togMeal(this)" data-id="m2">
+          <div class="mc-icon">🥩</div>
+          <div class="mc-body"><div class="mc-title">Meal 2</div><div class="mc-time">7:00 PM — Last solid meal</div></div>
+          <div class="mc-ck"><svg width="11" height="11" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+        </div>
+        <div class="mc" onclick="togMeal(this)" data-id="sh2">
+          <div class="mc-icon">🥤</div>
+          <div class="mc-body"><div class="mc-title">Protein Shake</div><div class="mc-time">9:00 PM — Close the window</div></div>
+          <div class="mc-ck"><svg width="11" height="11" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+        </div>
+      </div>
+
+      <div class="sec">NIGHT LOCK</div>
+      <div class="cl" style="margin-bottom:20px;">
+        <div class="ci" onclick="tog(this)" data-id="protein200">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">200g protein hit</div><div class="ci-sub">Non-negotiable. Track it.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="gallon">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">1 gallon of water</div><div class="ci-sub">8 × 16.9oz bottles. Track the drops.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="steps25k">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">25K steps</div><div class="ci-sub">Walk until the number hits.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="under2k">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">Stay within 2,000–2,500 cal</div><div class="ci-sub">Hit the window. Lean is law.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="bed10">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">In bed by 11PM</div><div class="ci-sub">Recovery is the work.</div></div>
+        </div>
+        <div class="ci" onclick="tog(this)" data-id="nosoda">
+          <div class="cbox"><svg class="cmark" viewBox="0 0 13 13" fill="none"><path d="M2 6.5L5 9.5L11 3" stroke="#000" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="ci-body"><div class="ci-title">Diet soda only — no regular Coke</div><div class="ci-sub">Highest-leverage swap. Hold the line.</div></div>
+        </div>
+      </div>
+    </div><!-- /stack pane -->
+
+    <!-- ======= WEIGHT PANE ======= -->
+    <div class="pane" id="pane-weight">
+      <div class="w-pane">
+        <div class="sl" style="padding:0 0 10px;font-size:8px;letter-spacing:.2em;color:var(--muted);text-transform:uppercase;">LOG WEIGHT (LBS)</div>
+        <div class="w-input-row">
+          <input class="w-input" type="number" id="wIn" placeholder="235.0" step="0.1">
+          <button class="log-btn" onclick="logWeight()">LOG</button>
+        </div>
+        <div class="w-stats" id="wStats"></div>
+        <div class="chart-wrap" id="chartWrap" style="display:none;">
+          <div class="chart-title">WEIGHT TREND</div>
+          <canvas id="wChart" height="160"></canvas>
+        </div>
+        <div class="w-history" id="wHist"></div>
+      </div>
+    </div>
+
+    <!-- ======= STEPS PANE ======= -->
+    <div class="pane" id="pane-steps">
+      <div style="padding:0 12px;">
+        <div style="text-align:center;padding:16px 0 14px;">
+          <div style="font-family:'Archivo Black',sans-serif;font-size:60px;color:var(--cyan);text-shadow:0 0 36px var(--cyan-glow-strong);line-height:1;" id="stepsBig">0</div>
+          <div style="font-size:9px;letter-spacing:.25em;color:var(--muted);text-transform:uppercase;margin-top:4px;">STEPS TODAY</div>
+        </div>
+        <div class="bar-track" style="height:12px;margin-bottom:6px;"><div class="bar-fill" id="stepsFill2" style="width:0%"></div></div>
+        <div style="display:flex;justify-content:space-between;font-size:8px;color:var(--muted);margin-bottom:16px;"><span>0</span><span>25,000 GOAL</span></div>
+        <div id="mileList"></div>
+      </div>
+    </div>
+
+    <!-- ======= NOTES PANE ======= -->
+    <div class="pane" id="pane-notes">
+      <div class="n-pane">
+        <textarea class="ni" id="noteIn" placeholder="Log your day. Mind, body, business. What got done. What got skipped. Why."></textarea>
+        <button class="save-btn" onclick="saveNote()">SAVE NOTE</button>
+        <div class="saved-notes" id="savedNotes"></div>
+      </div>
+    </div>
+
+  </div><!-- /scroll-body -->
+</div><!-- /app -->
+
+<script>
+// ── CONSTANTS ──
+const STEP_GOAL = 25000;
+const BOTTLE_OZ = 16.9;
+const BOTTLE_COUNT = 8; // ~135.2oz ≈ gallon
+const FAST_START = 22; // 10pm
+const FAST_END = 14;   // 2pm
+const ALL_IDS = ['weigh','water8','coffee','10kbefore10','workout','pullups','dips','pushups','protein200','gallon','steps25k','under2k','bed10','nosoda'];
+const MEAL_IDS = ['sh1','m1','m2','sh2'];
+const TOTAL = ALL_IDS.length + MEAL_IDS.length;
+
+// ── STATE ──
+function todayKey(){const d=new Date();return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;}
+function todayStr(){return new Date().toLocaleDateString('en-US',{month:'short',day:'numeric'});}
+
+let S = JSON.parse(localStorage.getItem('shred7') || 'null') || {
+  checks:{}, meals:{}, steps:0, bottles:0,
+  weights:[{date:'Jun 27', val:228}],
+  notes:[],
+  streak:0, bestStreak:0, lastKey:null
+};
+
+// Daily reset
+const tk = todayKey();
+if(S.lastKey !== tk){
+  if(S.lastKey !== null){
+    const done = ALL_IDS.filter(id=>S.checks[id]).length + MEAL_IDS.filter(id=>S.meals[id]).length;
+    if(done===TOTAL){S.streak++;S.bestStreak=Math.max(S.streak,S.bestStreak);}
+    else S.streak=0;
+  }
+  S.checks={};S.meals={};S.steps=0;S.bottles=0;S.lastKey=tk;
+  save();
+}
+
+function save(){localStorage.setItem('shred7',JSON.stringify(S));}
+
+// ── TABS ──
+function go(name,btn){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+  document.querySelectorAll('.pane').forEach(p=>p.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById('pane-'+name).classList.add('on');
+  if(name==='weight') renderWeight();
+  if(name==='steps') renderStepsPane();
+}
+
+// ── HEADER ──
+function initHeader(){
+  const now=new Date();
+  document.getElementById('todayDate').textContent=now.toLocaleDateString('en-US',{month:'short',day:'numeric'}).toUpperCase();
+  document.getElementById('dayStreak').textContent=S.streak;
+  document.getElementById('bestStreak').textContent=S.bestStreak;
+}
+
+// ── CHECKS ──
+function tog(el){
+  const id=el.dataset.id;
+  S.checks[id]=!S.checks[id];
+  el.classList.toggle('on',S.checks[id]);
+  save();updateProgress();
+}
+function togMeal(el){
+  const id=el.dataset.id;
+  S.meals[id]=!S.meals[id];
+  el.classList.toggle('on',S.meals[id]);
+  save();updateProgress();
+}
+function restoreChecks(){
+  document.querySelectorAll('.ci').forEach(el=>el.classList.toggle('on',!!S.checks[el.dataset.id]));
+  document.querySelectorAll('.mc').forEach(el=>el.classList.toggle('on',!!S.meals[el.dataset.id]));
+}
+function updateProgress(){
+  const done=ALL_IDS.filter(id=>S.checks[id]).length+MEAL_IDS.filter(id=>S.meals[id]).length;
+  document.getElementById('doneCount').textContent=done;
+  document.getElementById('totalCount').textContent=TOTAL;
+  document.getElementById('psFill').style.width=(done/TOTAL*100)+'%';
+}
+
+// ── STEPS ──
+function updateStepsUI(){
+  const s=S.steps, pct=Math.min(100,(s/STEP_GOAL)*100);
+  ['stepsNum','stepsBig'].forEach(id=>{const el=document.getElementById(id);if(el)el.textContent=s.toLocaleString();});
+  ['stepsFill','stepsFill2'].forEach(id=>{const el=document.getElementById(id);if(el)el.style.width=pct+'%';});
+  const pctEl=document.getElementById('stepsPct');
+  if(pctEl) pctEl.textContent=Math.floor(pct)+'% of goal';
+  const rEl=document.getElementById('stepsRemain');
+  if(rEl){
+    const rem=Math.max(0,STEP_GOAL-s);
+    if(rem===0){rEl.textContent='🔥 GOAL CRUSHED';rEl.className='remain done';}
+    else{rEl.textContent=rem.toLocaleString()+' to go';rEl.className='remain';}
+  }
+  const marks=[5000,10000,15000,20000,25000];
+  const ids=['m5','m10','m15','m20','m25'];
+  marks.forEach((m,i)=>{const el=document.getElementById(ids[i]);if(el)el.classList.toggle('hit',s>=m);});
+}
+function logSteps(){
+  const raw = document.getElementById('stepsIn').value;
+  const v = Math.round(parseFloat(raw));
+  if(isNaN(v) || v <= 0){
+    showToast('Enter a valid step count first');
+    return;
+  }
+  S.steps = v;
+  document.getElementById('stepsIn').value = '';
+  document.getElementById('stepsIn').placeholder = v.toLocaleString() + ' steps saved ✓';
+  save();
+  updateStepsUI();
+  renderStepsPane();
+  showToast('Steps synced: ' + v.toLocaleString());
+}
+function renderStepsPane(){
+  const ml=document.getElementById('mileList');if(!ml)return;
+  const milestones=[
+    {mark:5000,label:'5,000 Steps',icon:'🚶'},
+    {mark:10000,label:'10,000 Steps',icon:'🏃'},
+    {mark:15000,label:'15,000 Steps',icon:'⚡'},
+    {mark:20000,label:'20,000 Steps',icon:'🔥'},
+    {mark:25000,label:'25,000 — GOAL',icon:'🏆'},
+  ];
+  ml.innerHTML=milestones.map(m=>`
+    <div style="display:flex;align-items:center;gap:11px;padding:10px 13px;background:var(--surface);border:1px solid ${S.steps>=m.mark?'var(--cyan)':'var(--border)'};border-radius:8px;margin-bottom:5px;background:${S.steps>=m.mark?'rgba(0,229,255,0.04)':'var(--surface)'};">
+      <div style="font-size:18px;min-width:24px;text-align:center;">${m.icon}</div>
+      <div style="flex:1;font-size:12px;font-weight:600;color:${S.steps>=m.mark?'var(--cyan)':'var(--dim)'};">${m.label}</div>
+      <div style="font-size:9px;color:${S.steps>=m.mark?'var(--green)':'var(--muted)'};">${S.steps>=m.mark?'✓ DONE':m.mark.toLocaleString()}</div>
+    </div>`).join('');
+}
+
+// ── WATER ──
+function buildBottles(){
+  const grid=document.getElementById('bottleGrid');if(!grid)return;
+  grid.innerHTML='';
+  for(let i=0;i<BOTTLE_COUNT;i++){
+    const d=document.createElement('div');
+    d.className='bottle'+(i<S.bottles?' full':'');
+    d.textContent='💧';
+    d.onclick=()=>toggleBottle(i);
+    grid.appendChild(d);
+  }
+}
+function toggleBottle(i){
+  // Clicking bottle i+1 sets bottles to i+1, clicking already-last toggles off
+  if(S.bottles===i+1) S.bottles=i;
+  else S.bottles=i+1;
+  save();updateWaterUI();
+}
+function updateWaterUI(){
+  buildBottles();
+  const pct=Math.min(100,(S.bottles/BOTTLE_COUNT)*100);
+  const oz=Math.round(S.bottles*BOTTLE_OZ*10)/10;
+  document.getElementById('wcFill').style.width=pct+'%';
+  document.getElementById('wcCount').textContent=`${S.bottles} / ${BOTTLE_COUNT} bottles`;
+  document.getElementById('wcOz').textContent=oz+' oz';
+}
+
+// ── FASTING ──
+function updateFasting(){
+  const now=new Date(),h=now.getHours(),m=now.getMinutes();
+  const nowMin=h*60+m,endMin=FAST_END*60,windowMin=960;
+  let elapsed;
+  if(nowMin<endMin) elapsed=(24*60-FAST_START*60)+nowMin;
+  else elapsed=windowMin;
+  const pct=Math.min(100,(elapsed/windowMin)*100);
+  const eh=Math.floor(elapsed/60),em=elapsed%60;
+  const el=document.getElementById('fcElapsed');
+  el.textContent=`${eh}h ${em}m`;
+  const afterBreak=nowMin>=endMin;
+  if(afterBreak){el.className='fc-sv done';document.getElementById('fcStatus').textContent='✓ EATING WINDOW OPEN';}
+  else{
+    const rem=endMin-nowMin;
+    el.className='fc-sv';
+    document.getElementById('fcStatus').textContent=`${Math.floor(rem/60)}h ${rem%60}m until 2PM`;
+  }
+  document.getElementById('fcPct').textContent=Math.floor(pct)+'%';
+  document.getElementById('fcFill').style.width=pct+'%';
+}
+
+// ── WEIGHT ──
+function logWeight(){
+  const raw = document.getElementById('wIn').value;
+  const v = parseFloat(raw);
+  if(isNaN(v) || v < 50 || v > 500){ showToast('Enter a valid weight'); return; }
+  const rounded = Math.round(v * 10) / 10;
+  S.weights.unshift({date:todayStr(), val:rounded});
+  if(S.weights.length > 60) S.weights.pop();
+  save();
+  document.getElementById('wIn').value = '';
+  document.getElementById('wIn').placeholder = rounded + ' lbs saved ✓';
+  showToast('Weight logged: ' + rounded + ' lbs');
+  setTimeout(renderWeight, 50);
+}
+function renderWeight(){
+  const ws=document.getElementById('wStats');
+  const wh=document.getElementById('wHist');
+  const cw=document.getElementById('chartWrap');
+  if(!S.weights.length){
+    ws.innerHTML='';
+    wh.innerHTML='<div class="empty">No entries yet. Log your weight daily.</div>';
+    if(cw)cw.style.display='none';
+    return;
+  }
+  // Stats
+  const vals=S.weights.map(w=>w.val);
+  const cur=vals[0],start=vals[vals.length-1];
+  const diff=cur-start;
+  const diffStr=diff===0?'—':(diff>0?'+':'')+diff.toFixed(1);
+  const cls=diff<0?'down':diff>0?'up':'';
+  ws.innerHTML=`
+    <div class="ws"><div class="ws-v">${cur}</div><div class="ws-l">CURRENT</div></div>
+    <div class="ws"><div class="ws-v">${start}</div><div class="ws-l">START</div></div>
+    <div class="ws"><div class="ws-v ${cls}">${diffStr}</div><div class="ws-l">TOTAL Δ</div></div>
+  `;
+  // Chart
+  if(cw) cw.style.display='block';
+  drawChart();
+  // History
+  wh.innerHTML=S.weights.map((w,i)=>{
+    const prev=S.weights[i+1];
+    let d='',dc='eq';
+    if(prev){const diff2=w.val-prev.val;if(diff2<0){d=diff2.toFixed(1);dc='dn';}else if(diff2>0){d='+'+diff2.toFixed(1);dc='up';}else d='—';}
+    return `<div class="we">
+      <div class="we-date">${w.date.toUpperCase()}</div>
+      <div class="we-val">${w.val} lbs</div>
+      ${d?`<div class="we-d ${dc}">${d}</div>`:''}
+    </div>`;
+  }).join('');
+}
+function drawChart(){
+  const canvas=document.getElementById('wChart');if(!canvas)return;
+  if(!S.weights.length)return;
+  const entries=[...S.weights].reverse().slice(-30);
+  const vals=entries.map(e=>e.val);
+  const labels=entries.map(e=>e.date);
+  const W=canvas.offsetWidth||320,H=160;
+  canvas.width=W*window.devicePixelRatio;
+  canvas.height=H*window.devicePixelRatio;
+  canvas.style.width=W+'px';canvas.style.height=H+'px';
+  const ctx=canvas.getContext('2d');
+  ctx.scale(window.devicePixelRatio,window.devicePixelRatio);
+  const pad={t:10,r:10,b:24,l:42};
+  const cw2=W-pad.l-pad.r,ch2=H-pad.t-pad.b;
+  const mn=Math.min(...vals)-2,mx=Math.max(...vals)+2;
+  const ry=v=>(1-(v-mn)/(mx-mn))*ch2+pad.t;
+  const rx=i=>(i/(entries.length-1||1))*cw2+pad.l;
+  // Grid
+  ctx.strokeStyle='rgba(0,229,255,0.08)';ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){
+    const y=pad.t+ch2*(i/4);
+    ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(pad.l+cw2,y);ctx.stroke();
+    const lv=(mx-(mx-mn)*(i/4)).toFixed(1);
+    ctx.fillStyle='rgba(122,153,153,0.7)';ctx.font=`8px 'JetBrains Mono',monospace`;
+    ctx.textAlign='right';ctx.fillText(lv,pad.l-4,y+3);
+  }
+  if(entries.length<2){
+    // Single dot
+    ctx.beginPath();ctx.arc(rx(0),ry(vals[0]),4,0,Math.PI*2);
+    ctx.fillStyle='#00e5ff';ctx.fill();
+    return;
+  }
+  // Fill
+  const grad=ctx.createLinearGradient(0,pad.t,0,pad.t+ch2);
+  grad.addColorStop(0,'rgba(0,229,255,0.25)');
+  grad.addColorStop(1,'rgba(0,229,255,0)');
+  ctx.beginPath();
+  ctx.moveTo(rx(0),ry(vals[0]));
+  for(let i=1;i<entries.length;i++) ctx.lineTo(rx(i),ry(vals[i]));
+  ctx.lineTo(rx(entries.length-1),pad.t+ch2);
+  ctx.lineTo(rx(0),pad.t+ch2);
+  ctx.closePath();ctx.fillStyle=grad;ctx.fill();
+  // Line
+  ctx.beginPath();ctx.moveTo(rx(0),ry(vals[0]));
+  for(let i=1;i<entries.length;i++) ctx.lineTo(rx(i),ry(vals[i]));
+  ctx.strokeStyle='#00e5ff';ctx.lineWidth=2;ctx.lineJoin='round';ctx.stroke();
+  // Dots
+  entries.forEach((_,i)=>{
+    ctx.beginPath();ctx.arc(rx(i),ry(vals[i]),3,0,Math.PI*2);
+    ctx.fillStyle='#00e5ff';ctx.fill();
+    ctx.strokeStyle='var(--bg)';ctx.lineWidth=1.5;ctx.stroke();
+  });
+  // X labels — show first and last
+  ctx.fillStyle='rgba(122,153,153,0.7)';ctx.font=`7px 'JetBrains Mono',monospace`;ctx.textAlign='center';
+  ctx.fillText(labels[0],rx(0),H-6);
+  if(entries.length>1) ctx.fillText(labels[entries.length-1],rx(entries.length-1),H-6);
+}
+
+// ── NOTES ──
+function saveNote(){
+  const t=document.getElementById('noteIn').value.trim();if(!t)return;
+  S.notes.unshift({date:todayStr(),text:t});
+  if(S.notes.length>20)S.notes.pop();
+  save();renderNotes();
+  document.getElementById('noteIn').value='';
+}
+function renderNotes(){
+  const sn=document.getElementById('savedNotes');if(!sn)return;
+  if(!S.notes.length){sn.innerHTML='';return;}
+  sn.innerHTML=S.notes.map(n=>`
+    <div class="ne">
+      <div class="ne-date">${n.date.toUpperCase()}</div>
+      <div class="ne-text">${n.text}</div>
+    </div>`).join('');
+}
+
+// ── URL PARAM — iOS Shortcut integration ──
+function readURLSteps(){
+  try{
+    const params=new URLSearchParams(window.location.search);
+    const s=params.get('steps');
+    if(s){
+      const v=parseInt(s);
+      if(v>0&&v<100000){
+        S.steps=v;save();
+        // Flash the input to show it was auto-loaded
+        const inp=document.getElementById('stepsIn');
+        if(inp){inp.value='';inp.placeholder='✓ Loaded from Health: '+v.toLocaleString();}
+        // Show toast
+        showToast('Steps synced from Apple Health: '+v.toLocaleString());
+      }
+    }
+  }catch(e){}
+}
+
+function showToast(msg){
+  const t=document.createElement('div');
+  t.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:var(--cyan);color:#000;font-family:"JetBrains Mono",monospace;font-size:10px;font-weight:700;letter-spacing:.1em;padding:10px 18px;border-radius:8px;z-index:999;white-space:nowrap;box-shadow:0 0 20px rgba(0,229,255,0.4);';
+  t.textContent=msg;
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),3500);
+}
+
+// ── INIT ──
+readURLSteps();
+initHeader();
+restoreChecks();
+updateProgress();
+updateStepsUI();
+buildBottles();
+updateWaterUI();
+updateFasting();
+renderNotes();
+setInterval(updateFasting,30000);
+window.addEventListener('resize',()=>{if(document.getElementById('pane-weight').classList.contains('on'))drawChart();});
+</script>
+</body>
+</html>
 
